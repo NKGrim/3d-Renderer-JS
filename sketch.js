@@ -27,24 +27,12 @@ function matMul3x3(a, b) {
   }
   return result;
 }
-function checkOOBOverlap(objA, objB) { //collision
-
-  return (
-    objA.min[0] <= objB.max[0] && objA.max[0] >= objB.min[0] && // X
-    objA.min[1] <= objB.max[1] && objA.max[1] >= objB.min[1] && // Y
-    objA.min[2] <= objB.max[2] && objA.max[2] >= objB.min[2]    // Z
-  );
-}
-
-
-
 
 var allObjects = [];
 
 class Object3D {
-  boundingBox = {};
-  constructor(rotation, rotationSpeed, midPoint, height, width, depth) {
-
+  constructor(rotation, rotationSpeed, midPoint, height, width, depth) 
+  {
     let vertices = [];
     vertices.push([-width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
     vertices.push([ width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
@@ -77,52 +65,180 @@ class Object3D {
     this.maxPoint = [ width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]];
   }
   
-  calculateOOB() {
+  move(displacement) 
+  {
+    let vertices = [];
+    let width = this.width;
+    let height = this.height;
+    let depth = this.depth;
+    this.midPoint[0] += displacement[0];
+    this.midPoint[1] += displacement[1];
+    this.midPoint[2] += displacement[2]; 
+    let midPoint = this.midPoint;
+
+      vertices.push([-width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
+      vertices.push([ width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
+      vertices.push([ width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]]); 
+      vertices.push([-width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]]); 
+      
+      vertices.push([-width + midPoint[0], -height + midPoint[1], -depth + midPoint[2]]);
+      vertices.push([ width + midPoint[0], -height + midPoint[1], -depth + midPoint[2]]);
+      vertices.push([ width + midPoint[0],  height + midPoint[1], -depth + midPoint[2]]);
+      vertices.push([-width + midPoint[0],  height + midPoint[1], -depth + midPoint[2]]);
+
+      let faces = [];
+      faces.push([vertices[0], vertices[1], vertices[2], vertices[3]]); //  front
+      faces.push([vertices[4], vertices[5], vertices[6], vertices[7]]); // back
+      faces.push([vertices[4], vertices[5], vertices[1], vertices[0]]); // top
+      faces.push([vertices[3], vertices[2], vertices[6], vertices[7]]); // bottom
+      faces.push([vertices[4], vertices[0], vertices[3], vertices[7]]); // left
+      faces.push([vertices[1], vertices[5], vertices[6], vertices[2]]); // right
+
+      this.vertices = vertices;
+      this.faces = faces;
 
   }
+  moveTo(position)
+  {
+    let vertices = [];
+    let width = this.width;
+    let height = this.height;
+    let depth = this.depth;
+    this.midPoint = position;
+    let midPoint = this.midPoint;
+
+      vertices.push([-width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
+      vertices.push([ width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
+      vertices.push([ width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]]); 
+      vertices.push([-width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]]); 
+      
+      vertices.push([-width + midPoint[0], -height + midPoint[1], -depth + midPoint[2]]);
+      vertices.push([ width + midPoint[0], -height + midPoint[1], -depth + midPoint[2]]);
+      vertices.push([ width + midPoint[0],  height + midPoint[1], -depth + midPoint[2]]);
+      vertices.push([-width + midPoint[0],  height + midPoint[1], -depth + midPoint[2]]);
+
+      let faces = [];
+      faces.push([vertices[0], vertices[1], vertices[2], vertices[3]]); //  front
+      faces.push([vertices[4], vertices[5], vertices[6], vertices[7]]); // back
+      faces.push([vertices[4], vertices[5], vertices[1], vertices[0]]); // top
+      faces.push([vertices[3], vertices[2], vertices[6], vertices[7]]); // bottom
+      faces.push([vertices[4], vertices[0], vertices[3], vertices[7]]); // left
+      faces.push([vertices[1], vertices[5], vertices[6], vertices[2]]); // right
+
+      this.vertices = vertices;
+      this.faces = faces;
+  }
+  getRotatedVerticies()
+  {
+    let sinY = sin(this.rotation[1]);
+    let cosY = cos(this.rotation[1]);
     
+    let rotYMat = [];
+    let rotXMat = [];
+    let rotZMat = [];
+
+    rotYMat.push([cosY, 0.0, -sinY]);
+    rotYMat.push([0.0, 1.0, 0.0]);
+    rotYMat.push([sinY, 0.0, cosY]);
+
+    let sinX = sin(this.rotation[0]);
+    let cosX = cos(this.rotation[0]);
+
+    rotXMat.push([1.0, 0.0, 0.0]);
+    rotXMat.push([0.0,cosX, sinX]);
+    rotXMat.push([0.0, -sinX, cosX]);
+
+    let sinZ = sin(this.rotation[2]);
+    let cosZ = cos(this.rotation[2]);
+
+    rotZMat.push([cosZ, sinZ, 0.0]);
+    rotZMat.push([-sinZ, cosZ, 0]);
+    rotZMat.push([0.0, 0.0, 1.0]);
+
+    let ans = [];
+
+    for(let f of this.faces) {
+      for(let v of f) 
+      {
+        let temp = [...v];
+        let rotVertex = vecMatMul3x3(temp, rotYMat);
+        rotVertex = vecMatMul3x3(rotVertex, rotXMat);
+        rotVertex = vecMatMul3x3(rotVertex, rotZMat);
+        ans.push(rotVertex);
+      }
+    }
+    return ans;
+  }
+
+  findEdgeCoords()
+  {
+    let minX = Infinity;
+    let minY = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let maxZ = -Infinity;
+    let verticies = this.vertices;
+
+    for(let i = 0; i < verticies.length; i++)
+    {
+      minX = min(minX, verticies[i][0]);
+      minY = min(minY, verticies[i][1]);
+      minZ = min(minZ, verticies[i][2]);
+      maxX = max(maxX, verticies[i][0]);
+      maxY = max(maxY, verticies[i][1]);
+      maxZ = max(maxZ, verticies[i][2]);
+    }
+    let corner1 = [minX, minY, minZ];
+    let corner2 = [maxX, maxY, maxZ];
 
 
-move(displacement) 
-{
-  let vertices = [];
-  let width = this.width;
-  let height = this.height;
-  let depth = this.depth;
-  this.midPoint[0] += displacement[0];
-  this.midPoint[1] += displacement[1];
-  this.midPoint[2] += displacement[2]; 
-  let midPoint = this.midPoint;
-
-    vertices.push([-width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
-    vertices.push([ width + midPoint[0], -height + midPoint[1],  depth + midPoint[2]]); 
-    vertices.push([ width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]]); 
-    vertices.push([-width + midPoint[0],  height + midPoint[1],  depth + midPoint[2]]); 
+    return [corner1, corner2];
+  }
+  updateMinMaxPoint()
+  {
+    let sinY = sin(this.rotation[1]);
+    let cosY = cos(this.rotation[1]);
     
-    vertices.push([-width + midPoint[0], -height + midPoint[1], -depth + midPoint[2]]);
-    vertices.push([ width + midPoint[0], -height + midPoint[1], -depth + midPoint[2]]);
-    vertices.push([ width + midPoint[0],  height + midPoint[1], -depth + midPoint[2]]);
-    vertices.push([-width + midPoint[0],  height + midPoint[1], -depth + midPoint[2]]);
+    let rotYMat = [];
+    let rotXMat = [];
+    let rotZMat = [];
 
-    let faces = [];
-    faces.push([vertices[0], vertices[1], vertices[2], vertices[3]]); //  front
-    faces.push([vertices[4], vertices[5], vertices[6], vertices[7]]); // back
-    faces.push([vertices[4], vertices[5], vertices[1], vertices[0]]); // top
-    faces.push([vertices[3], vertices[2], vertices[6], vertices[7]]); // bottom
-    faces.push([vertices[4], vertices[0], vertices[3], vertices[7]]); // left
-    faces.push([vertices[1], vertices[5], vertices[6], vertices[2]]); // right
+    rotYMat.push([cosY, 0.0, -sinY]);
+    rotYMat.push([0.0, 1.0, 0.0]);
+    rotYMat.push([sinY, 0.0, cosY]);
 
-    this.vertices = vertices;
-    this.faces = faces;
+    let sinX = sin(this.rotation[0]);
+    let cosX = cos(this.rotation[0]);
+
+    rotXMat.push([1.0, 0.0, 0.0]);
+    rotXMat.push([0.0,cosX, sinX]);
+    rotXMat.push([0.0, -sinX, cosX]);
+
+    let sinZ = sin(this.rotation[2]);
+    let cosZ = cos(this.rotation[2]);
+
+    rotZMat.push([cosZ, sinZ, 0.0]);
+    rotZMat.push([-sinZ, cosZ, 0]);
+    rotZMat.push([0.0, 0.0, 1.0]);
+    
+    let edgeCords = this.findEdgeCoords()
+    let minTemp = edgeCords[0];
+    let maxTemp = edgeCords[1];
+
+    minTemp = vecMatMul3x3(minTemp, rotYMat);
+    minTemp = vecMatMul3x3(minTemp, rotXMat);
+    minTemp = vecMatMul3x3(minTemp, rotZMat);
+
+    maxTemp = vecMatMul3x3(maxTemp, rotYMat);
+    maxTemp = vecMatMul3x3(maxTemp, rotXMat);
+    maxTemp = vecMatMul3x3(maxTemp, rotZMat);
+
+    this.maxPoint = maxTemp;
+    this.minPoint = minTemp;
+  }
 
 }
-
-}
-
-
-
-  
-
 let faces;
 let faces1;
 let projMatrix;
@@ -144,10 +260,16 @@ function setup() {
   let cube1 = new Object3D([0.0,45.0,0.0], [0.0,0.01,0.0], [0.0,-175.0,0.0], 100 , 100, 100);
   let cube2 = new Object3D([0.0,0.0,0.0], [0.0,0.0,0.0], [300,50,0.0], 25, 100, 25);
   let cube3 = new Object3D([0.0,0.0,0.0], [0.0,0.0,0.0], [-300,50,0.0], 75, -100, 75);
+
+  let min = new Object3D([0.0,0.0,0.0], [0.0,0.0,0.0], cube1.findEdgeCoords()[0], 10, 10, 10);
+  let max = new Object3D([0.0,0.0,0.0], [0.0,0.0,0.0], cube1.findEdgeCoords()[1], 10, 10, 10);
   allObjects.push(cube1);
   allObjects.push(cube);
   allObjects.push(cube2);
   allObjects.push(cube3);
+  allObjects.push(min);
+  allObjects.push(max);
+  
 
 
   projMatrix = [];
@@ -191,9 +313,12 @@ function setup() {
   let jumpReachedTop = false;
 
 function draw() {
+  allObjects[0].updateMinMaxPoint();
+  allObjects[4].moveTo(allObjects[0].minPoint);
+  allObjects[5].moveTo(allObjects[0].maxPoint);
+
   camPitch = constrain(camPitch, -PI/2 + 0.01, PI/2 - 0.01);
   time += deltaTime / 1000.0;
-
   background(220);
   noFill();
   stroke(0, 0, 0);
@@ -391,3 +516,50 @@ function mouseMoved() {
   camYaw -= movedX/500;
   camPitch -= movedY/500;
 }
+
+  // Draws a 3D point with [x, y, z] coordinates to the screen
+  function draw3DPoint(point) {
+    let x = point[0];
+    let y = point[1];
+    let z = point[2];
+
+    // Camera translation
+    let camPoint = [x + camX, y + camY, z + camZ];
+
+    // Camera rotation (Yaw then Pitch)
+    var cosYaw = cos(-camYaw);
+    var sinYaw = sin(-camYaw);
+    var cosPitch = cos(-camPitch);
+    var sinPitch = sin(-camPitch);
+    let camRotMatYaw = [
+      [cosYaw, 0.0, -sinYaw],
+      [0.0,    1.0,  0.0   ],
+      [sinYaw, 0.0,  cosYaw]
+    ];
+    let camRotMatPitch = [
+      [1.0,      0.0,       0.0     ],
+      [0.0, cosPitch, -sinPitch],
+      [0.0, sinPitch, cosPitch]
+    ];
+    let rotated = vecMatMul3x3(camPoint, camRotMatYaw);
+    rotated = vecMatMul3x3(rotated, camRotMatPitch);
+
+    // Projection
+    let projVert = vecMatMul4x4(rotated.concat(1.0), projMatrix);
+    let px = projVert[0];
+    let py = projVert[1];
+    let pw = projVert[3];
+    if (pw > 0) {
+      px /= pw;
+      py /= pw;
+    }
+    px += 1;
+    px *= 0.5 * width;
+    py += 1;
+    py *= 0.5 * height;
+
+    // Draw the point
+    fill(255,0,0);
+    noStroke();
+    ellipse(px, py, 8, 8);
+  }
