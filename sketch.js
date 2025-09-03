@@ -27,6 +27,16 @@ function matMul3x3(a, b) {
   }
   return result;
 }
+function dotProd(a,b)
+{
+  let ans = 0.0;
+  for(let i = 0; i < a.length; i++)
+  {
+    ans += a[i] * b[i];
+  }
+  return ans;
+}
+
 
 var allObjects = [];
 
@@ -237,8 +247,80 @@ class Object3D {
     this.maxPoint = maxTemp;
     this.minPoint = minTemp;
   }
+  calculateFaceNormals()
+  {
+    let normals = [];
+    for(let face of this.faces)
+    {
+      let v1 = face[0];
+      let v2 = face[1];
+      let v3 = face[2];
 
+      let sinY = sin(this.rotation[1]);
+      let cosY = cos(this.rotation[1]);
+      
+      let rotYMat = [];
+      let rotXMat = [];
+      let rotZMat = [];
+
+      rotYMat.push([cosY, 0.0, -sinY]);
+      rotYMat.push([0.0, 1.0, 0.0]);
+      rotYMat.push([sinY, 0.0, cosY]);
+
+      let sinX = sin(this.rotation[0]);
+      let cosX = cos(this.rotation[0]);
+
+      rotXMat.push([1.0, 0.0, 0.0]);
+      rotXMat.push([0.0,cosX, sinX]);
+      rotXMat.push([0.0, -sinX, cosX]);
+
+      let sinZ = sin(this.rotation[2]);
+      let cosZ = cos(this.rotation[2]);
+
+      rotZMat.push([cosZ, sinZ, 0.0]);
+      rotZMat.push([-sinZ, cosZ, 0]);
+      rotZMat.push([0.0, 0.0, 1.0]);
+
+      v1 = vecMatMul3x3(v1, rotYMat);
+      v1 = vecMatMul3x3(v1, rotXMat);
+      v1 = vecMatMul3x3(v1, rotZMat);
+      
+      v2 = vecMatMul3x3(v2, rotYMat);
+      v2 = vecMatMul3x3(v2, rotXMat);
+      v2 = vecMatMul3x3(v2, rotZMat);
+
+      v3 = vecMatMul3x3(v3, rotYMat);
+      v3 = vecMatMul3x3(v3, rotXMat);
+      v3 = vecMatMul3x3(v3, rotZMat);
+
+      let e1 = subtractArr(v2,v1);
+      
+      let e2 = subtractArr(v3,v1);
+
+      let vector1 = createVector(e1[0], e1[1], e1[2]);
+      let vector2 = createVector(e2[0], e2[1], e2[2]);
+      let crossProd = p5.Vector.cross(vector1, vector2);
+
+      crossProd.normalize();
+
+      let ans = [crossProd.x, crossProd.y, crossProd.z];
+
+      normals.push(ans);
+    }
+    this.faceNormals = normals;
+  }
 }
+
+function subtractArr(a,b)
+{
+  let t = [];
+  for(let i = 0; i < a.length; i++)
+  {
+    t.push(a[i] - b[i]);
+  }
+  return t;
+}
+
 let faces;
 let faces1;
 let projMatrix;
@@ -313,6 +395,7 @@ function setup() {
   let jumpReachedTop = false;
 
 function draw() {
+  allObjects[0].calculateFaceNormals();
   allObjects[0].updateMinMaxPoint();
   allObjects[4].moveTo(allObjects[0].minPoint);
   allObjects[5].moveTo(allObjects[0].maxPoint);
