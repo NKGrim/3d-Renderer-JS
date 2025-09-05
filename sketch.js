@@ -29,13 +29,41 @@ function matMul3x3(a, b) {
 }
 function dotProd(a,b)
 {
-  let ans = 0.0;
-  for(let i = 0; i < a.length; i++)
-  {
-    ans += a[i] * b[i];
-  }
+  return a[0]*b[0] + a[1]*b[1] + a[2] * b[2];
+}
+function crossProd(a,b)
+{
+  let ans = [];
+  ans.push(a[1]*b[2] - a[2]*b[1]);
+  ans.push(a[2]*b[0] - a[0]*b[2]);
+  ans.push(a[0]*b[1] - a[1]*b[0]);
   return ans;
 }
+function vectorLength(v)
+{
+  return Math.sqrt(dotProd(v,v));
+}
+function vectorNormalize(v)
+{
+  let len = vectorLength(v);
+  return [v[0]/len, v[1]/len, v[2]/len];
+}
+
+function projectOnAxis(v, axis)
+{
+  let min = dotProd(v[0], axis);
+  let max = min;
+  for(let i = 1; i < v.length; i++)
+  {
+    let p = dotProd(v[i], axis);
+    if(p < min) min = p;
+    if(p > max) max = p;
+  }
+  return [min,max];
+}
+
+
+
 
 
 var allObjects = [];
@@ -247,8 +275,9 @@ class Object3D {
     this.maxPoint = maxTemp;
     this.minPoint = minTemp;
   }
-  calculateFaceNormals()
+  getFaceNormals()
   {
+    if(this.lastCalculatedNormalRotation == this.rotation) return this.faceNormals; 
     let normals = [];
     for(let face of this.faces)
     {
@@ -300,7 +329,7 @@ class Object3D {
       let vector1 = createVector(e1[0], e1[1], e1[2]);
       let vector2 = createVector(e2[0], e2[1], e2[2]);
       let crossProd = p5.Vector.cross(vector1, vector2);
-
+      
       crossProd.normalize();
 
       let ans = [crossProd.x, crossProd.y, crossProd.z];
@@ -308,7 +337,66 @@ class Object3D {
       normals.push(ans);
     }
     this.faceNormals = normals;
+    this.lastCalculatedNormalRotation = this.rotation;
+    return normals;
   }
+  getEdgeDirections()
+  {
+    let edges = [];
+    for(let face of this.faces)
+    {
+      for(let i = 0; i < face.length; i++)
+      {
+        let vert0 = face[i];
+        let vert1 = face[(i + 1) % face.length];
+        let edg = subtractArr(vert1, vert0);
+        edges.push(vectorNormalize(edg));
+      }
+    }
+    return edges;
+  }
+}
+function getCrossAxesOfEdges(edgesA, edgesB)
+{
+  let axes = [];
+  for(let eA of edgesA)
+  {
+    for(let eB of edgesB)
+    {
+      let axis = crossProd(eA, eB);
+      if(vectorLength(axis) > 1e-6)
+      {
+        axes.push(vectorNormalize(axis));
+      }
+    }
+    return axes;
+  }
+}
+
+function intervalsOverlap(intervalA, intervalB)
+{
+  return !(intervalA[1] < intervalB[0] || intervalB[1] < intervalA[0]);
+}
+
+function satCollision(objA, objB)
+{
+  let axes = [];
+  axes.push(...objA.getFaceNormals());
+  axes.push(...objB.getFaceNormals());
+  axes.push(...getCrossAxesOfEdges(objA.getEdgeDirections(), objB.getEdgeDirections()));
+
+  for(let axis of axes)
+  {
+    let projA = projectOnAxis(objA.getRotatedVerticies(), axis);
+    let projB = projectOnAxis(objB.getRotatedVerticies(), axis);
+
+    if(!intervalsOverlap(projA, projB))
+    {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function subtractArr(a,b)
@@ -395,7 +483,7 @@ function setup() {
   let jumpReachedTop = false;
 
 function draw() {
-  allObjects[0].calculateFaceNormals();
+  allObjects[0].getFaceNormals();
   allObjects[0].updateMinMaxPoint();
   allObjects[4].moveTo(allObjects[0].minPoint);
   allObjects[5].moveTo(allObjects[0].maxPoint);
@@ -407,6 +495,9 @@ function draw() {
   stroke(0, 0, 0);
 
   for(let obj of allObjects) {
+    if(satCollision(allObjects[1], allObjects[3])) {
+      console.log("COLLISION");
+    }
 
     faces = obj.faces;
     let rotYMat = [];
